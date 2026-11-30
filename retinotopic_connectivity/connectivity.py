@@ -73,6 +73,7 @@ _FS_LUT_SEARCH_PATHS = [
     Path(os.environ.get("FREESURFER_HOME", "")) / "FreeSurferColorLUT.txt",
     Path("/usr/local/freesurfer/FreeSurferColorLUT.txt"),
     Path("/opt/freesurfer/FreeSurferColorLUT.txt"),
+    Path(__file__).parent / "FreeSurferColorLUT.txt",   # bundled fallback
 ]
 
 def _find_freesurfer_lut() -> Optional[Path]:
