@@ -124,8 +124,19 @@ FS_DIR=$(jq -r '.freesurfer // empty' "${CONFIG}")
 ATLAS=$(jq -r '.atlas // "aparc+aseg"' "${CONFIG}")
 
 if [[ -n "${FS_DIR}" && -z "${PARC}" ]]; then
-  PARC="${FS_DIR}/mri/${ATLAS}.mgz"
-  echo "Using freesurfer atlas: ${ATLAS} -> ${PARC}"
+  if [[ "${ATLAS}" == "ThalamicNuclei" ]]; then
+    # Filename varies: ThalamicNuclei.<version>.<suffix>.mgz — pick the
+    # highest-version file present (version sort, last entry).
+    PARC=$(ls "${FS_DIR}/mri/ThalamicNuclei."*.mgz 2>/dev/null | sort -V | tail -1)
+    if [[ -z "${PARC}" ]]; then
+      echo "ERROR: No ThalamicNuclei*.mgz file found in ${FS_DIR}/mri/"
+      exit 1
+    fi
+    echo "Using ThalamicNuclei atlas (auto-detected): ${PARC}"
+  else
+    PARC="${FS_DIR}/mri/${ATLAS}.mgz"
+    echo "Using freesurfer atlas: ${ATLAS} -> ${PARC}"
+  fi
 fi
 
 LABEL=$(jq -r '.label // empty' "${CONFIG}")
