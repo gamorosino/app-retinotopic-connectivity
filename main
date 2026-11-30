@@ -117,6 +117,17 @@ fi
 
 # Optional parcellation input
 PARC=$(jq -r '.parc // empty' "${CONFIG}")
+
+# Optional freesurfer input: if provided (and no explicit parc), derive PARC
+# from the selected atlas inside the freesurfer subject directory.
+FS_DIR=$(jq -r '.freesurfer // empty' "${CONFIG}")
+ATLAS=$(jq -r '.atlas // "aparc+aseg"' "${CONFIG}")
+
+if [[ -n "${FS_DIR}" && -z "${PARC}" ]]; then
+  PARC="${FS_DIR}/mri/${ATLAS}.mgz"
+  echo "Using freesurfer atlas: ${ATLAS} -> ${PARC}"
+fi
+
 LABEL=$(jq -r '.label // empty' "${CONFIG}")
 ECC=""
 POL=""
@@ -188,7 +199,7 @@ fi
 WORKDIR=$(jq -r '.workdir // empty' "${CONFIG}")
 
 if [[ "${NO_CONTAINER:-0}" != "1" ]]; then
-  for BIND_TARGET in "$(pwd)" "${TCK}" "${PARC}" "${ECC}" "${POL}" "${VAREA}" "${WORKDIR}" "${CONFIG}"; do
+  for BIND_TARGET in "$(pwd)" "${TCK}" "${PARC}" "${ECC}" "${POL}" "${VAREA}" "${WORKDIR}" "${CONFIG}" "${FS_DIR}"; do
     add_bind_for "${BIND_TARGET}"
   done
 fi
