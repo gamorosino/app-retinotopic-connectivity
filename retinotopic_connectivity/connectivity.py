@@ -1,4 +1,5 @@
 import subprocess
+import os
 import numpy as np
 import nibabel as nib
 from pathlib import Path
@@ -67,6 +68,42 @@ def read_label_json(label_json: Optional[Path]):
         label_map[voxel_value] = item.get("name", str(voxel_value))
 
     return label_entries, label_map
+
+_FS_LUT_SEARCH_PATHS = [
+    Path(os.environ.get("FREESURFER_HOME", "")) / "FreeSurferColorLUT.txt",
+    Path("/usr/local/freesurfer/FreeSurferColorLUT.txt"),
+    Path("/opt/freesurfer/FreeSurferColorLUT.txt"),
+]
+
+def _find_freesurfer_lut() -> Optional[Path]:
+    for p in _FS_LUT_SEARCH_PATHS:
+        if p.exists():
+            return p
+    return None
+
+def _read_freesurfer_lut(lut_path: Path):
+    """Parse a FreeSurferColorLUT.txt file into (label_entries, label_map)."""
+    label_entries = []
+    label_map = {}
+    with open(lut_path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            try:
+                voxel_value = int(parts[0])
+            except ValueError:
+                continue
+            if voxel_value == 0:
+                continue
+            name = parts[1]
+            label_map[voxel_value] = name
+            label_entries.append({"name": name, "voxel_value": voxel_value})
+    return label_entries, label_map
+
 
 def get_parc_labels(parc_map: Path):
     data = np.squeeze(nib.load(str(parc_map)).get_fdata())
@@ -1920,7 +1957,14 @@ def run_single_subject_matrix(
     work_outdir = layout["work_dir"]
 
     if mode == "parcellation":
-        _, label_map = read_label_json(label_json)
+        label_entries, label_map = read_label_json(label_json)
+        # When no label.json is supplied, try to resolve FreeSurfer label names
+        # from the standard color LUT so that tokens like 'ctx-lh-fusiform' work.
+        if label_map is None:
+            lut_path = _find_freesurfer_lut()
+            if lut_path is not None:
+                print(f"[INFO] No label.json provided; using FreeSurfer LUT for name resolution: {lut_path}")
+                label_entries, label_map = _read_freesurfer_lut(lut_path)
         selected_labels = parse_parc_label_selection(
             parc_labels, get_parc_labels(varea_map), label_map
         )
@@ -1963,8 +2007,6 @@ def run_single_subject_matrix(
                 "Valid options are: 'connectome', 'pairwise'."
             )
     
-        label_entries, _ = read_label_json(label_json)
-
         if selected_labels:
             label_entries = make_parc_subset_label_json(selected_labels, label_entries)
         elif label_entries is None:
