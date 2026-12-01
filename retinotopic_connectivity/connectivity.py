@@ -1,5 +1,6 @@
 import subprocess
 import os
+import fnmatch
 import numpy as np
 import nibabel as nib
 from pathlib import Path
@@ -130,7 +131,8 @@ def parse_parc_label_selection(spec, available: List[int], label_map: Optional[d
     Parse a selection of parcellation labels.
 
     `spec` can be a list or a comma-separated string mixing voxel values
-    ("5"), inclusive ranges ("10-20") and names from label.json ("V1").
+    ("5"), inclusive ranges ("10-20"), names from label.json ("V1"), or
+    glob/wildcard patterns ("ctx-lh-*", "ctx-rh-?").
     Returns the selected voxel values in the given order (duplicates removed),
     or None when nothing / "all" is requested.
     """
@@ -153,6 +155,14 @@ def parse_parc_label_selection(spec, available: List[int], label_map: Optional[d
     for tok in tokens:
         if tok.lower() in name_to_value:
             values = [name_to_value[tok.lower()]]
+        elif "*" in tok or "?" in tok:
+            # glob/wildcard pattern matched against label names (case-insensitive)
+            matched = [v for name, v in name_to_value.items()
+                       if fnmatch.fnmatch(name, tok.lower())]
+            if not matched:
+                print(f"[WARNING] parc_labels: pattern '{tok}' matched no labels — skipping.")
+                continue
+            values = matched
         elif tok.lstrip("-").isdigit():
             values = [int(tok)]
         elif "-" in tok and all(p.strip().isdigit() for p in tok.split("-", 1)):
@@ -163,7 +173,7 @@ def parse_parc_label_selection(spec, available: List[int], label_map: Optional[d
         else:
             raise ValueError(
                 f"Unknown parcellation label '{tok}'. Use voxel values, ranges "
-                f"(e.g. 10-20) or names from label.json."
+                f"(e.g. 10-20), names, or glob patterns (e.g. ctx-lh-*) from label.json."
             )
 
         for v in values:
