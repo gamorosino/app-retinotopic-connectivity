@@ -353,6 +353,7 @@ def run_parcellation_pairwise(
     symmetric: bool = True,
     n_jobs: int = 1,
     label_json: Optional[Path] = None,
+    label_map: Optional[dict] = None,
     selected_labels: Optional[List[int]] = None,
 ):
     n_jobs = max(1, int(n_jobs))
@@ -361,7 +362,8 @@ def run_parcellation_pairwise(
     labels = selected_labels if selected_labels else get_parc_labels(parc_map)
     n_labels = len(labels)
 
-    _, label_map = read_label_json(label_json)
+    if label_map is None:
+        _, label_map = read_label_json(label_json)
 
     if label_map is not None:
         plot_labels = [label_map.get(v, str(v)) for v in labels]
@@ -1178,12 +1180,14 @@ def run_parcellation_connectome(
     vmax: Optional[float],
     n_jobs: int = 1,
     label_json: Optional[Path] = None,
+    label_map: Optional[dict] = None,
     selected_labels: Optional[List[int]] = None,
 ):
     n_jobs = max(1, int(n_jobs))
     outdir.mkdir(parents=True, exist_ok=True)
 
-    _, label_map = read_label_json(label_json)
+    if label_map is None:
+        _, label_map = read_label_json(label_json)
 
     if selected_labels:
         # renumber the selected labels 1..K so tck2connectome builds a K x K matrix
@@ -2103,6 +2107,7 @@ def run_single_subject_matrix(
             vmax=vmax,
             n_jobs=n_jobs,
             label_json=label_json,
+            label_map=label_map,
             selected_labels=selected_labels,
         )
 
@@ -2119,6 +2124,7 @@ def run_single_subject_matrix(
                 vmax=vmax,
                 n_jobs=n_jobs,
                 label_json=label_json,
+                label_map=label_map,
                 selected_labels=selected_labels,
             )
     

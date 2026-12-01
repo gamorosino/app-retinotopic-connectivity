@@ -121,7 +121,7 @@ PARC=$(jq -r '.parc // empty' "${CONFIG}")
 # Optional freesurfer input: if provided (and no explicit parc), derive PARC
 # from the selected atlas inside the freesurfer subject directory.
 FS_DIR=$(jq -r '.freesurfer // empty' "${CONFIG}")
-ATLAS=$(jq -r '.atlas // "aparc+aseg"' "${CONFIG}")
+ATLAS=$(jq -r '.fs_atlas // "aparc+aseg"' "${CONFIG}")
 
 if [[ -n "${FS_DIR}" && -z "${PARC}" ]]; then
   if [[ "${ATLAS}" == "ThalamicNuclei" ]]; then

@@ -183,15 +183,18 @@ def main():
         label_json = _get(cfg, "label", args.label)
         label_json = Path(label_json) if label_json else None
 
-        # optional subset of atlas labels, e.g. "1,5,10-20", "V1,V2", "ctx-lh-*"
-        parc_labels = _get(cfg, "parc_labels", None)
+        # label selector: fs_labels when atlas comes from FreeSurfer, parc_labels for a direct parc file
+        fs_dir_str = _get(cfg, "freesurfer", None)
+        if fs_dir_str:
+            parc_labels = _get(cfg, "fs_labels", _get(cfg, "parc_labels", None))
+        else:
+            parc_labels = _get(cfg, "parc_labels", None)
 
         # optional extra atlas labels from the same FreeSurfer subject directory
         # format: "wmparc:wm-lh-*,wm-rh-*;aparc.a2009s+aseg:ctx_lh_*,ctx_rh_*"
         extra_parc_specs = []
         extra_atlases_str = _get(cfg, "extra_atlases", None)
         if extra_atlases_str:
-            fs_dir_str = _get(cfg, "freesurfer", None)
             if not fs_dir_str:
                 print("[WARNING] extra_atlases requires 'freesurfer' directory in config — skipping.")
             else:
