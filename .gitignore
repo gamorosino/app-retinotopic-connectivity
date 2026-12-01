@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.pyo
+output/
+product.json
+*.egg-info/
+.eggs/
+dist/
+build/
