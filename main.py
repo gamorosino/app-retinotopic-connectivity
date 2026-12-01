@@ -212,11 +212,13 @@ def main():
                         atlas_file = Path(matches[-1]) if matches else None
                     else:
                         atlas_file = fs_mri / f"{atlas_name}.mgz"
-                    if atlas_file is None or not atlas_file.exists():
-                        print(f"[WARNING] extra_atlases: {atlas_name}.mgz not found in {fs_mri} — skipping.")
+                    if atlas_file is None:
+                        print(f"[WARNING] extra_atlases: no ThalamicNuclei*.mgz found in {fs_mri} — skipping.")
                         continue
+                    # Always attempt load; merge_parcellations will catch missing files
+                    # and list what IS available in the mri/ directory.
                     extra_parc_specs.append((atlas_file, label_spec))
-                    print(f"[INFO] extra_atlases: will merge '{label_spec}' from {atlas_file.name}")
+                    print(f"[INFO] extra_atlases: queued '{label_spec}' from {atlas_file}")
 
         run_single_subject_matrix(
             tract_tck=Path(args.tck),

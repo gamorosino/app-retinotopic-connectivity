@@ -277,8 +277,24 @@ def merge_parcellations(
     affine = primary_img.affine
     header = primary_img.header
 
+    # Diagnostic: list what .mgz files exist in the mri/ dir before processing
+    if extra_specs:
+        mri_dir = extra_specs[0][0].parent
+        available_mgz = sorted(mri_dir.glob("*.mgz")) if mri_dir.exists() else []
+        print(f"[INFO] merge_parcellations: mri dir = {mri_dir} (exists={mri_dir.exists()})")
+        print(f"[INFO] merge_parcellations: available .mgz files: {[f.name for f in available_mgz]}")
+
     for atlas_path, label_spec in extra_specs:
-        extra_img = nib.load(str(atlas_path))
+        try:
+            extra_img = nib.load(str(atlas_path))
+        except Exception as e:
+            mri_dir = atlas_path.parent
+            available_mgz = sorted(mri_dir.glob("*.mgz")) if mri_dir.exists() else []
+            print(
+                f"[WARNING] merge_parcellations: could not load {atlas_path} — {e}\n"
+                f"  Available in {mri_dir}: {[f.name for f in available_mgz] or '(directory not accessible)'}"
+            )
+            continue
         extra_data = np.squeeze(extra_img.get_fdata()).astype(np.int32)
 
         if extra_data.shape != merged.shape:
