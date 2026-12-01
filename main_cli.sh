@@ -41,7 +41,10 @@ Common keys (see README.md for the full list):
   --freesurfer                freesurfer subject directory (optional; enables parcellation mode via atlas)
   --atlas                     atlas to use from freesurfer: aparc+aseg (default), aparc.a2009s+aseg,
                                 aparc.DKTatlas+aseg, aseg, wmparc
-  --parc_labels                 subset of parc labels, e.g. "1,5,10-20" (default: all)
+  --parc_labels                 subset of parc labels, e.g. "1,5,10-20" or "ctx-lh-*" (default: all)
+  --extra_atlases               add labels from extra FreeSurfer atlases (requires --freesurfer);
+                                semicolon-separated "atlas:labels" pairs, e.g.
+                                "wmparc:wm-lh-*,wm-rh-*;aparc.a2009s+aseg:ctx_lh_*,ctx_rh_*"
   --eccentricity               eccentricity map (.nii.gz)
   --polarAngle                 polar angle map (.nii.gz)
   --varea                      visual area map (.nii.gz)

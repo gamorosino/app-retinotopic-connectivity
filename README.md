@@ -308,6 +308,7 @@ Results from these methods **are not identical**.
 | Parameter   | Description                                                                                                                                                                                      |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | parc_labels | restrict the matrix to a subset of atlas labels: comma-separated voxel values, inclusive ranges, names, or glob patterns (e.g. `"1,5,10-20"`, `"V1,V2,hV4"`, `"ctx-lh-*,ctx-rh-*"`). Default `all`. Labels are kept in the given order; the exported `label.json` keeps the original `voxel_value`s. |
+| extra_atlases | merge labels from additional FreeSurfer atlases (requires `freesurfer` input) into the primary parcellation. Semicolon-separated `atlas:labels` pairs, e.g. `"wmparc:wm-lh-*,wm-rh-*;aparc.a2009s+aseg:ctx_lh_*,ctx_rh_*"`. Same label syntax as `parc_labels`. Primary atlas wins on voxel overlap. |
 
 ---
 

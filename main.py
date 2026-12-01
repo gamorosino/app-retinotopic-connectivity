@@ -183,8 +183,40 @@ def main():
         label_json = _get(cfg, "label", args.label)
         label_json = Path(label_json) if label_json else None
 
-        # optional subset of atlas labels, e.g. "1,5,10-20" or "V1,V2"
+        # optional subset of atlas labels, e.g. "1,5,10-20", "V1,V2", "ctx-lh-*"
         parc_labels = _get(cfg, "parc_labels", None)
+
+        # optional extra atlas labels from the same FreeSurfer subject directory
+        # format: "wmparc:wm-lh-*,wm-rh-*;aparc.a2009s+aseg:ctx_lh_*,ctx_rh_*"
+        extra_parc_specs = []
+        extra_atlases_str = _get(cfg, "extra_atlases", None)
+        if extra_atlases_str:
+            fs_dir_str = _get(cfg, "freesurfer", None)
+            if not fs_dir_str:
+                print("[WARNING] extra_atlases requires 'freesurfer' directory in config — skipping.")
+            else:
+                import glob as _glob
+                fs_mri = Path(fs_dir_str) / "mri"
+                for item in str(extra_atlases_str).split(";"):
+                    item = item.strip()
+                    if not item:
+                        continue
+                    if ":" in item:
+                        atlas_name, label_spec = item.split(":", 1)
+                    else:
+                        atlas_name, label_spec = item, "all"
+                    atlas_name = atlas_name.strip()
+                    label_spec = label_spec.strip() or "all"
+                    if atlas_name == "ThalamicNuclei":
+                        matches = sorted(_glob.glob(str(fs_mri / "ThalamicNuclei.*.mgz")))
+                        atlas_file = Path(matches[-1]) if matches else None
+                    else:
+                        atlas_file = fs_mri / f"{atlas_name}.mgz"
+                    if atlas_file is None or not atlas_file.exists():
+                        print(f"[WARNING] extra_atlases: {atlas_name}.mgz not found in {fs_mri} — skipping.")
+                        continue
+                    extra_parc_specs.append((atlas_file, label_spec))
+                    print(f"[INFO] extra_atlases: will merge '{label_spec}' from {atlas_file.name}")
 
         run_single_subject_matrix(
             tract_tck=Path(args.tck),
@@ -212,6 +244,7 @@ def main():
             label_json=label_json,
             work_dir=work_dir,
             parc_labels=parc_labels,
+            extra_parc_specs=extra_parc_specs if extra_parc_specs else None,
         )
         return
 

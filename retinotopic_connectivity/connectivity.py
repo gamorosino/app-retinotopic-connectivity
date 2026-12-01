@@ -4,7 +4,7 @@ import fnmatch
 import numpy as np
 import nibabel as nib
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from filelock import FileLock
 import matplotlib.pyplot as plt
 from matplotlib.colors import LogNorm
@@ -251,6 +251,77 @@ def extract_parcel_mask(parc_map: Path, parcel_value: int, out_path: Path) -> Pa
     nib.save(out_img, str(out_path))
 
     return out_path
+
+def merge_parcellations(
+    primary_path: Path,
+    extra_specs: List[Tuple[Path, str]],
+    label_map: Optional[dict],
+    out_path: Path,
+) -> Path:
+    """
+    Merge labels from extra atlas volumes into a copy of the primary parcellation.
+
+    For each (atlas_path, label_spec) pair in extra_specs:
+    - Loads the atlas volume (must have the same voxel space as primary)
+    - Selects the requested labels using parse_parc_label_selection
+    - Writes non-overlapping voxels into the merged volume (primary wins on conflict)
+
+    FreeSurfer's atlas label values are non-overlapping across atlases by design
+    (aparc+aseg: 1-2035, wmparc adds 3000-5002, a2009s: 11000-12175), so
+    numeric conflicts are rare in practice.
+
+    Returns out_path.
+    """
+    primary_img = nib.load(str(primary_path))
+    merged = np.squeeze(primary_img.get_fdata()).astype(np.int32).copy()
+    affine = primary_img.affine
+    header = primary_img.header
+
+    for atlas_path, label_spec in extra_specs:
+        extra_img = nib.load(str(atlas_path))
+        extra_data = np.squeeze(extra_img.get_fdata()).astype(np.int32)
+
+        if extra_data.shape != merged.shape:
+            raise ValueError(
+                f"merge_parcellations: shape mismatch — primary {merged.shape} "
+                f"vs {atlas_path.name} {extra_data.shape}. "
+                "All atlas files must share the same voxel grid."
+            )
+
+        avail = [int(v) for v in np.unique(extra_data) if v != 0]
+        selected = parse_parc_label_selection(label_spec, avail, label_map)
+        if selected is None:
+            selected = avail
+
+        for val in selected:
+            extra_mask = extra_data == val
+            overlap = int(np.sum(extra_mask & (merged != 0)))
+            new_voxels = int(np.sum(extra_mask & (merged == 0)))
+            label_name = label_map.get(val, "?") if label_map else "?"
+            if overlap > 0:
+                print(
+                    f"[WARNING] merge_parcellations: label {val} ({label_name}) "
+                    f"from {atlas_path.name}: {overlap} voxels already assigned — primary wins."
+                )
+            if new_voxels == 0:
+                print(
+                    f"[WARNING] merge_parcellations: label {val} ({label_name}) "
+                    f"from {atlas_path.name} has no non-overlapping voxels — skipping."
+                )
+                continue
+            merged[extra_mask & (merged == 0)] = val
+            print(
+                f"[INFO] merge_parcellations: added label {val} ({label_name}) "
+                f"from {atlas_path.name}: {new_voxels} voxels."
+            )
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_img = nib.Nifti1Image(merged, affine, header)
+    out_img.set_data_dtype(np.int32)
+    nib.save(out_img, str(out_path))
+    print(f"[INFO] merge_parcellations: merged atlas saved to {out_path}")
+    return out_path
+
 
 def run_parcellation_pairwise(
     tract_tck: Path,
@@ -1942,6 +2013,7 @@ def run_single_subject_matrix(
     label_json: Optional[Path] = None,
     work_dir: Optional[Path] = None,
     parc_labels=None,
+    extra_parc_specs: Optional[List[Tuple[Path, str]]] = None,
     ):
     mode = str(mode).strip().lower()
 
@@ -1976,16 +2048,38 @@ def run_single_subject_matrix(
             if lut_path is not None:
                 print(f"[INFO] No label.json provided; using FreeSurfer LUT for name resolution: {lut_path}")
                 label_entries, label_map = _read_freesurfer_lut(lut_path)
-        selected_labels = parse_parc_label_selection(
-            parc_labels, get_parc_labels(varea_map), label_map
-        )
+        # Apply primary atlas label filtering
+        primary_avail = get_parc_labels(varea_map)
+        selected_labels = parse_parc_label_selection(parc_labels, primary_avail, label_map)
+
+        # Merge extra atlas labels if provided (all from the same FreeSurfer directory)
+        effective_parc_map = varea_map
+        if extra_parc_specs:
+            merged_path = work_outdir / "merged_parc.nii.gz"
+            effective_parc_map = merge_parcellations(
+                varea_map, extra_parc_specs, label_map, merged_path
+            )
+            # Extra labels are pre-filtered during merge; ensure they are included
+            # alongside any primary label selection.
+            primary_label_set = set(primary_avail)
+            extra_values = sorted(
+                v for v in get_parc_labels(effective_parc_map)
+                if v not in primary_label_set
+            )
+            if extra_values:
+                if selected_labels is not None:
+                    selected_labels = list(selected_labels) + extra_values
+                # If selected_labels is None (all primary), merged volume already
+                # contains only the filtered extra labels — None still means all. ✓
+                print(f"[INFO] extra_atlases added labels: {extra_values}")
+
         if selected_labels:
             print(f"[INFO] Restricting parcellation to labels: {selected_labels}")
 
         if area_matrix_method == "connectome":
             M = run_parcellation_connectome(
             tract_tck=tract_tck,
-            parc_map=varea_map,
+            parc_map=effective_parc_map,
             outdir=work_outdir / "parc_connectome",
             color_map=color_map,
             log_scale=log_scale,
@@ -1995,11 +2089,11 @@ def run_single_subject_matrix(
             label_json=label_json,
             selected_labels=selected_labels,
         )
-    
+
         elif area_matrix_method == "pairwise":
             M = run_parcellation_pairwise(
                 tract_tck=tract_tck,
-                parc_map=varea_map,
+                parc_map=effective_parc_map,
                 outdir=work_outdir / "parc_pairwise",
                 ends_only=ends_only,
                 roi_order=roi_order,
@@ -2021,7 +2115,7 @@ def run_single_subject_matrix(
         if selected_labels:
             label_entries = make_parc_subset_label_json(selected_labels, label_entries)
         elif label_entries is None:
-            label_entries = make_parc_label_json(varea_map)
+            label_entries = make_parc_label_json(effective_parc_map)
         
         export_artifacts_and_write_manifests(
             work_root=work_outdir,
